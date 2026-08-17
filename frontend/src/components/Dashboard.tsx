@@ -1,16 +1,36 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { RevenueSummary } from "./RevenueSummary";
+import { SecureAPI } from "../lib/secureApi";
 
-const PROPERTIES = [
-  { id: 'prop-001', name: 'Beach House Alpha' },
-  { id: 'prop-002', name: 'City Apartment Downtown' },
-  { id: 'prop-003', name: 'Country Villa Estate' },
-  { id: 'prop-004', name: 'Lakeside Cottage' },
-  { id: 'prop-005', name: 'Urban Loft Modern' }
-];
+interface Property {
+  id: string;
+  name: string;
+  timezone: string;
+}
 
 const Dashboard: React.FC = () => {
-  const [selectedProperty, setSelectedProperty] = useState('prop-001');
+  // Fetched per-tenant rather than hard-coded: the previous static list was
+  // compiled into the bundle and named every tenant's properties, so each
+  // client saw the other's portfolio in this selector.
+  const [properties, setProperties] = useState<Property[]>([]);
+  const [propertiesError, setPropertiesError] = useState('');
+  const [selectedProperty, setSelectedProperty] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    SecureAPI.getDashboardProperties()
+      .then((list) => {
+        if (cancelled) return;
+        setProperties(list);
+        setSelectedProperty((current) => current || list[0]?.id || '');
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error(err);
+        setPropertiesError('Failed to load properties');
+      });
+    return () => { cancelled = true; };
+  }, []);
 
   return (
     <div className="p-4 lg:p-6 min-h-full">
@@ -33,9 +53,15 @@ const Dashboard: React.FC = () => {
                 <select
                   value={selectedProperty}
                   onChange={(e) => setSelectedProperty(e.target.value)}
-                  className="block w-full sm:w-auto min-w-[200px] px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 text-sm"
+                  disabled={properties.length === 0}
+                  className="block w-full sm:w-auto min-w-[200px] px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 text-sm disabled:bg-gray-50 disabled:text-gray-400"
                 >
-                  {PROPERTIES.map((property) => (
+                  {properties.length === 0 && (
+                    <option value="">
+                      {propertiesError || 'Loading properties...'}
+                    </option>
+                  )}
+                  {properties.map((property) => (
                     <option key={property.id} value={property.id}>
                       {property.name}
                     </option>
@@ -46,7 +72,13 @@ const Dashboard: React.FC = () => {
           </div>
 
           <div className="space-y-6">
-            <RevenueSummary propertyId={selectedProperty} />
+            {selectedProperty ? (
+              <RevenueSummary propertyId={selectedProperty} />
+            ) : (
+              <div className="p-4 text-sm text-gray-500 bg-gray-50 rounded-lg">
+                {propertiesError || 'Loading properties...'}
+              </div>
+            )}
           </div>
         </div>
       </div>

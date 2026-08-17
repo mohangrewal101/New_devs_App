@@ -1452,20 +1452,28 @@ export class SecureAPIClient {
   /**
    * Get dashboard summary with optional simulation header
    */
-  async getDashboardSummary(propertyId: string, options?: { simulatedTenant?: string, timestamp?: number }) {
+  /** Properties owned by the authenticated tenant, resolved server-side. */
+  async getDashboardProperties(): Promise<
+    Array<{ id: string; name: string; timezone: string }>
+  > {
+    return this.request<any>('/api/v1/dashboard/properties');
+  }
+
+  async getDashboardSummary(
+    propertyId: string,
+    options?: { timestamp?: number; month?: number; year?: number }
+  ) {
     const queryParams = new URLSearchParams({ property_id: propertyId });
     if (options?.timestamp) {
       queryParams.append('_t', options.timestamp.toString());
     }
-
-    const requestOptions: RequestInit = {};
-    if (options?.simulatedTenant) {
-      requestOptions.headers = {
-        'X-Simulated-Tenant': options.simulatedTenant
-      };
+    // Month and year travel together; the API rejects one without the other.
+    if (options?.month && options?.year) {
+      queryParams.append('month', options.month.toString());
+      queryParams.append('year', options.year.toString());
     }
 
-    return this.request<any>(`/api/v1/dashboard/summary?${queryParams}`, requestOptions);
+    return this.request<any>(`/api/v1/dashboard/summary?${queryParams}`);
   }
 
   async uploadCompanyLogo(logo_url: string) {

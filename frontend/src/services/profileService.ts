@@ -9,6 +9,21 @@ import {
 import { getApiBase } from '../lib/apiBase';
 
 class ProfileService {
+  // A misrouted API call can still return 200 - the SPA host answers unknown
+  // paths with index.html - so an ok status alone is not proof of a JSON body.
+  // Checking the content type turns that into a clear error instead of an
+  // opaque JSON parse failure.
+  private async parseJson<T>(response: Response, action: string): Promise<T> {
+    const contentType = response.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      throw new Error(
+        `Failed to ${action}: expected JSON but received "${contentType}" ` +
+        `from ${response.url}`
+      );
+    }
+    return response.json() as Promise<T>;
+  }
+
   private async getAuthHeaders() {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session?.access_token) {
@@ -30,7 +45,7 @@ class ProfileService {
       throw new Error(`Failed to fetch profile: ${response.statusText}`);
     }
 
-    return response.json();
+    return this.parseJson<ProfileResponse>(response, 'fetch profile');
   }
 
   async updateProfile(data: ProfileUpdateRequest): Promise<ProfileResponse['profile']> {
